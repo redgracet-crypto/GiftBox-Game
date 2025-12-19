@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Pick a Gift Box</title>
+
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:24px;
+    font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;
+    background:#f6f1e6;
+    color:#2a1f16;
+  }
+  .app{
+    width:min(900px,100%);
+    background:rgba(255,255,255,.9);
+    border-radius:18px;
+    padding:18px;
+    box-shadow:0 20px 50px rgba(0,0,0,.15);
+  }
+  header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+  h1{
+    margin:0;
+    font-size:18px;
+    font-weight:900;
+  }
+  .pill{
+    padding:8px 12px;
+    border-radius:999px;
+    border:1px solid rgba(0,0,0,.15);
+    background:#fff;
+    font-weight:800;
+    font-size:13px;
+  }
+  .row{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+    margin:12px 0;
+  }
+  input{
+    padding:10px 12px;
+    border-radius:12px;
+    border:1px solid rgba(0,0,0,.2);
+    font-weight:600;
+    min-width:240px;
+  }
+  button{
+    padding:10px 14px;
+    border-radius:12px;
+    border:0;
+    background:#2a1f16;
+    color:#fff;
+    font-weight:900;
+    cursor:pointer;
+  }
+  .msg{
+    margin-top:8px;
+    padding:10px 12px;
+    border-radius:14px;
+    border:1px dashed rgba(0,0,0,.2);
+    background:#fff;
+    font-size:13px;
+    white-space:pre-line;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:16px;
+    margin-top:16px;
+  }
+  .gift{
+    aspect-ratio:1/1;
+    border-radius:16px;
+    border:1px solid rgba(0,0,0,.15);
+    background:#eee;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    position:relative;
+    overflow:hidden;
+    transition:transform .12s ease;
+  }
+  .gift:hover{transform:translateY(-2px)}
+  .gift.disabled{
+    opacity:.5;
+    cursor:not-allowed;
+    transform:none;
+  }
+  .sprite{
+    width:88%;
+    height:88%;
+    background-image:url("giftbox.png");
+    background-repeat:no-repeat;
+    background-size:200% 100%;
+    background-position:0% 0%;
+    transition:background-position .25s ease;
+    filter:drop-shadow(0 10px 12px rgba(0,0,0,.2));
+  }
+  .gift.open .sprite{
+    background-position:100% 0%;
+  }
+  .badge{
+    position:absolute;
+    left:10px;
+    right:10px;
+    bottom:10px;
+    padding:8px 10px;
+    border-radius:12px;
+    background:rgba(0,0,0,.7);
+    color:#fff;
+    font-weight:900;
+    text-align:center;
+    opacity:0;
+    transform:translateY(12px);
+    transition:all .18s ease;
+    pointer-events:none;
+  }
+  .gift.open .badge{
+    opacity:1;
+    transform:translateY(0);
+  }
+</style>
+</head>
+
+<body>
+<div class="app">
+  <header>
+    <h1>🎁 Pick ONE Gift Box</h1>
+    <div class="pill">Jackpots left: <span id="jackpots">?</span></div>
+  </header>
+
+  <div class="row">
+    <input id="name" placeholder="Enter your name"/>
+    <button id="start">Start</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="msg" id="msg">
+Enter your name, click Start, then choose ONE box.
+  </div>
+</div>
+
+<script>
+const API_URL =
+"https://script.google.com/macros/s/AKfycbzIPKe3spCtu1-9QKltDLpNe8Sxkc87oC9rrROEHYrIbKqHTBfv13-ab3m4WF8gsqL5_g/exec";
+
+const grid = document.getElementById("grid");
+const msg = document.getElementById("msg");
+const nameInput = document.getElementById("name");
+const jackpotsEl = document.getElementById("jackpots");
+
+let playerName = "";
+let hasPlayed = false;
+
+function setMsg(t){ msg.textContent = t; }
+
+function disableAll(){
+  document.querySelectorAll(".gift").forEach(g => g.classList.add("disabled"));
+}
+function enableAll(){
+  document.querySelectorAll(".gift").forEach(g => g.classList.remove("disabled"));
+}
+
+function makeBox(num){
+  const box = document.createElement("div");
+  box.className = "gift disabled";
+
+  const sprite = document.createElement("div");
+  sprite.className = "sprite";
+
+  const badge = document.createElement("div");
+  badge.className = "badge";
+
+  box.appendChild(sprite);
+  box.appendChild(badge);
+
+  box.addEventListener("click", async () => {
+    if (box.classList.contains("disabled") || hasPlayed) return;
+
+    hasPlayed = true;
+    disableAll();
+    box.classList.add("open");
+
+    try{
+      const res = await fetch(API_URL,{
+        method:"POST",
+        headers:{ "Content-Type":"text/plain;charset=utf-8" },
+        body:JSON.stringify({ name:playerName, box:num })
+      });
+      const data = await res.json();
+
+      jackpotsEl.textContent = data.jackpotsRemaining ?? "?";
+
+      if (!data.ok){
+        if (data.status === "CLOSED"){
+          setMsg("⏳ Event is closed.\nOpens: " + data.eventStart);
+          return;
+        }
+        if (data.status === "ALREADY_PLAYED_TODAY"){
+          setMsg(playerName + ", you already played today.\nCome back on " + data.nextAllowedDate);
+          return;
+        }
+        throw new Error(data.error || "Server error");
+      }
+
+      if (data.resultType === "jackpot"){
+        badge.textContent = "✨ JACKPOT!";
+        setMsg("🎉 JACKPOT!\n" + playerName + ", you won a prize.\n(Logged)");
+      } else {
+        badge.textContent = "+" + data.points + " points";
+        setMsg(playerName + ", you won " + data.points + " points.\n(Logged)");
+      }
+
+    } catch(err){
+      box.classList.remove("open");
+      hasPlayed = false;
+      enableAll();
+      setMsg("⚠ Error: " + err.message);
+    }
+  });
+
+  return box;
+}
+
+function buildGrid(){
+  grid.innerHTML = "";
+  for (let i=1;i<=3;i++){
+    grid.appendChild(makeBox(i));
+  }
+}
+
+document.getElementById("start").addEventListener("click", async ()=>{
+  const n = nameInput.value.trim();
+  if (!n){ setMsg("Please enter your name."); return; }
+
+  playerName = n;
+  hasPlayed = false;
+  buildGrid();
+  enableAll();
+  setMsg(playerName + ", choose ONE box.");
+
+  try{
+    const r = await fetch(API_URL);
+    const d = await r.json();
+    jackpotsEl.textContent = d.jackpotsRemaining ?? "?";
+    if (d.status === "CLOSED"){
+      setMsg("⏳ Event opens at:\n" + d.eventStart);
+      disableAll();
+    }
+  }catch{}
+});
+
+buildGrid();
+</script>
+</body>
+</html>
